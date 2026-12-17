@@ -47,11 +47,6 @@ Der Port bringt die echte Nova-Oberfläche mit:
   nach `/switch/Nova.nro` (bzw. an den Pfad der laufenden NRO). Danach Nova mit
   `+` beenden und neu starten. Mit `-` öffnest du den Update-Bildschirm erneut.
 
-Hinweis: Aniworld und Filmo spielen Streams direkt ab. Serienstream verlangt
-seit einer Umstellung auf der Webseite ein Captcha (Turnstile/ALTCHA), bevor
-es den Hoster freigibt. Katalog, Details und Hoster-Liste gehen dort, die
-Wiedergabe meldet "SerienStream verlangt ein Captcha".
-
 ### Steuerung
 
 - **A**: auswählen / öffnen / im Player: Pause / im Fehlerfall: nochmal
@@ -70,8 +65,8 @@ Die App speichert derzeit nichts auf der SD-Karte.
   Zertifikatsprüfung scheitert (z. B. falsche Uhrzeit), wird die Verbindung
   wie beim Player ohne Prüfung aufgebaut.
 - HTML: Gumbo-Parser (`third_party/gumbo-parser`) mit eigenen DOM-Helfern;
-  die Quellen (Aniworld, Serienstream, Filmo), Karten-/Staffel-Logik und die
-  Extraktoren (VOE, Filemoon & Co.) sind aus der Android-App nach C++ portiert.
+  die Quellen, Karten-/Staffel-Logik und die Extraktoren (VOE, Filemoon & Co.)
+  sind aus der Android-App nach C++ portiert.
 - Poster: werden im Hintergrund geladen, im Main-Thread dekodiert (stb_image)
   und als deko3d-Texturen gehalten.
 - Player: NXMP als Grundlage: https://github.com/proconsule/nxmp
