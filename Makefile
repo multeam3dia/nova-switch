@@ -15,16 +15,19 @@ include $(DEVKITPRO)/libnx/switch_rules
 # SOURCES is a list of directories containing source code
 # DATA is a list of directories containing data files
 # INCLUDES is a list of directories containing header files
+# ROMFS is the directory containing data to be added to RomFS
 #---------------------------------------------------------------------------------
 TARGET		:=	Nova
 BUILD		:=	build
-SOURCES		:=	source
+SOURCES		:=	source source/backends third_party/imgui
 DATA		:=	data
-INCLUDES	:=	include
+INCLUDES	:=	source source/backends third_party/imgui
+ROMFS		:=	romfs
+SHADER_DIR	:=	shaders
 
 APP_TITLE	:=	Nova
 APP_AUTHOR	:=	Nova
-APP_VERSION	:=	0.1.0
+APP_VERSION	:=	0.2.0
 
 export APP_TITLE APP_AUTHOR APP_VERSION
 
@@ -33,17 +36,23 @@ export APP_TITLE APP_AUTHOR APP_VERSION
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections -Wno-unused-parameter \
 			$(ARCH) $(DEFINES)
 
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__ -DNOVA_VERSION=\"$(APP_VERSION)\"
 
-CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
+CXXFLAGS	:= $(CFLAGS) -std=gnu++20 -fno-rtti -fexceptions
 
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lnx
+LIBS	:=	-lmpv \
+			-lavfilter -lswscale -lavformat -lavcodec -lswresample -lavutil \
+			-ldeko3d -luam \
+			-lass -lharfbuzz -lfribidi -lfreetype \
+			-lmbedtls -lmbedx509 -lmbedcrypto -ldav1d \
+			-lbz2 -lpng16 -lplacebo -llua5.1 \
+			-lnx -lm -lz
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
@@ -51,6 +60,9 @@ LIBS	:= -lnx
 #---------------------------------------------------------------------------------
 LIBDIRS	:= $(PORTLIBS) $(LIBNX)
 
+GLSLFILES		:=	$(wildcard $(SHADER_DIR)/*.glsl)
+ROMFS_SHADERS	:=	$(ROMFS)/shaders
+ROMFS_TARGETS	:=	$(patsubst $(SHADER_DIR)/%.glsl,$(ROMFS_SHADERS)/%.dksh,$(GLSLFILES))
 
 #---------------------------------------------------------------------------------
 # no real need to edit anything past this point unless you need to add additional
@@ -144,14 +156,27 @@ endif
 #---------------------------------------------------------------------------------
 all: $(BUILD)
 
-$(BUILD):
+$(BUILD): $(ROMFS_TARGETS)
 	@[ -d $@ ] || mkdir -p $@
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+
+$(ROMFS_TARGETS): | $(ROMFS_SHADERS)
+
+$(ROMFS_SHADERS):
+	@mkdir -p $@
+
+$(ROMFS_SHADERS)/%_vsh.dksh: $(SHADER_DIR)/%_vsh.glsl
+	@echo {vert} $(notdir $<)
+	@uam -s vert -o $@ $<
+
+$(ROMFS_SHADERS)/%_fsh.dksh: $(SHADER_DIR)/%_fsh.glsl
+	@echo {frag} $(notdir $<)
+	@uam -s frag -o $@ $<
 
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(TARGET).nro $(TARGET).nacp $(TARGET).elf
+	@rm -fr $(BUILD) $(TARGET).nro $(TARGET).nacp $(TARGET).elf $(ROMFS_SHADERS)
 
 
 #---------------------------------------------------------------------------------

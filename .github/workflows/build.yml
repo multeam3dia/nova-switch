@@ -17,6 +17,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Player-Bibliotheken installieren (mpv, FFmpeg, deko3d, libuam)
+        run: |
+          set -euo pipefail
+          base="https://github.com/xfangfang/wiliwili/releases/download/v0.1.0"
+          mkdir -p /tmp/pkgs
+          for pkg in \
+            switch-ffmpeg-7.1-1-any.pkg.tar.zst \
+            switch-libmpv_deko3d-0.36.0-2-any.pkg.tar.zst \
+            libuam-f8c9eef01ffe06334d530393d636d69e2b52744b-1-any.pkg.tar.zst \
+            deko3d-8939ff80f94d061dbc7d107e08b8e3be53e2938b-1-any.pkg.tar.zst; do
+            curl -fsSL "$base/$pkg" -o "/tmp/pkgs/$pkg"
+            tar --zstd -xf "/tmp/pkgs/$pkg" -C / \
+              --exclude='._*' --exclude='*/._*' \
+              --exclude='.PKGINFO' --exclude='.MTREE' --exclude='.BUILDINFO'
+          done
+          uam --help >/dev/null
+
       - name: Bauen
         run: make -j"$(nproc)"
 

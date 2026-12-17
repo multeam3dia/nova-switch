@@ -5,3 +5,6 @@
 /*.elf
 /*.map
 /.cache/
+
+# Beim Bauen aus GLSL erzeugte Shader
+/romfs/shaders/
