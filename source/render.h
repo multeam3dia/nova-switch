@@ -65,6 +65,8 @@ public:
                                   int channels, DkImageFormat format,
                                   std::uint32_t flags = 0);
 
+    static constexpr unsigned int mask(unsigned int bit) { return (1u << bit) - 1u; }
+
     void unregister_texture(const Texture &tex) { free_descriptor_slot(tex.id & mask(20)); }
 
     dk::Device get_device() const { return this->s_device; }
@@ -77,10 +79,6 @@ private:
     int find_descriptor_slot();
     void free_descriptor_slot(int slot);
     void mpv_render_thread_fn(std::stop_token token);
-
-    constexpr auto mask(auto bit) {
-        return (static_cast<decltype(bit)>(1) << bit) - 1;
-    }
 
     std::jthread mpv_render_thread;
 

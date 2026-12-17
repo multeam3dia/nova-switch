@@ -322,7 +322,7 @@ int main(int argc, char **argv)
         ImGui::NewFrame();
 
         if (app.screen == Screen::Home) {
-            HomeAction action = draw_home(app, player, activate_selected);
+            HomeAction action = draw_home(app, *player, activate_selected);
             if (action == HomeAction::Exit)
                 running = false;
         } else {
