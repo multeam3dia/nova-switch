@@ -233,6 +233,13 @@ std::string dom_text(const Node *n)
     return normalize_space(raw);
 }
 
+std::string dom_text_excluding(const Node *n, const std::vector<std::string> &excluded_classes)
+{
+    std::string raw;
+    text_rec(n, raw, &excluded_classes);
+    return normalize_space(raw);
+}
+
 std::string dom_text_skip_tags(const Node *n, const std::vector<std::string> &skip_tags)
 {
     std::string raw;
