@@ -1,0 +1,7 @@
+# Build-Ausgaben
+/build/
+/*.nro
+/*.nacp
+/*.elf
+/*.map
+/.cache/
