@@ -34,7 +34,7 @@ Der Port bringt die echte Nova-Oberfläche mit:
 - **Katalog**: Filme, Serien und Anime. Bereiche "Beliebt" (mit den
   Gruppen der Seite und "Mehr laden"), "A–Z" (Buchstabenleiste, bei Filmen
   aus dem Titelkatalog geschnitten), "Genre" und "Suche".
-- **Suche**: texteinabe über die Switch-Bildschirmtastatur, Treffer nach
+- **Suche**: Texteingabe über die Switch-Bildschirmtastatur, Treffer nach
   Relevanz sortiert (wie in der Android-App).
 - **Details**: Poster, Titel, Jahr, Altersfreigabe bzw. Laufzeit, Genres,
   Beschreibung, Staffel-Auswahl in der Nova-Reihenfolge und Episodenliste.
@@ -42,6 +42,11 @@ Der Port bringt die echte Nova-Oberfläche mit:
 - **Wiedergabe**: HLS- und MP4-Streams über mpv (Hardware-Dekodierung) mit
   Pause, 10-Sekunden-Sprüngen und Fortschrittsanzeige.
 - **Fehler**: kurze deutsche Meldungen, "Nochmal versuchen" mit `A`.
+
+Hinweis: Aniworld und Filmo spielen Streams direkt ab. Serienstream verlangt
+seit einer Umstellung auf der Webseite ein Captcha (Turnstile/ALTCHA), bevor
+es den Hoster freigibt. Katalog, Details und Hoster-Liste gehen dort, die
+Wiedergabe meldet "SerienStream verlangt ein Captcha".
 
 ### Steuerung
 

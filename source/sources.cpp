@@ -107,6 +107,17 @@ bool regex_int1(const std::string &text, const std::regex &re, int &out)
 
 // --- Karten und Listen (Cards.kt) ---
 
+std::string fix_poster_url(const std::string &url)
+{
+    std::string out = url;
+    size_t pos = 0;
+    while ((pos = out.find("format=webp", pos)) != std::string::npos) {
+        out.replace(pos, 11, "format=jpg");
+        pos += 10;
+    }
+    return out;
+}
+
 std::string poster_attr(const Node *img)
 {
     static const char *attrs[] = {"data-src", "data-original", "src"};
@@ -161,7 +172,7 @@ std::vector<Card> parse_cards(HttpClient &, const Node *scope, const std::string
             continue;
 
         std::string poster_raw = poster_attr(img);
-        std::string poster = poster_raw.empty() ? "" : url_absolute(base, poster_raw);
+        std::string poster = poster_raw.empty() ? "" : fix_poster_url(url_absolute(base, poster_raw));
 
         std::string note;
         const Node *sub = dom_select_first(a, [](const Node *n) {
@@ -619,7 +630,7 @@ Details aniworld_details(HttpClient &http, const std::string &url)
         }
         if (poster_raw.empty())
             poster_raw = meta_content(root, "itemprop", "image");
-        d.poster = poster_raw.empty() ? "" : url_absolute(base, poster_raw);
+        d.poster = poster_raw.empty() ? "" : fix_poster_url(url_absolute(base, poster_raw));
     }
 
     d.year = find_year(page.html);
@@ -696,7 +707,7 @@ Details serienstream_details(HttpClient &http, const std::string &url)
             poster_raw = trim_str(dom_attr(img, "data-src"));
         if (poster_raw.empty())
             poster_raw = meta_content(root, "property", "og:image");
-        d.poster = poster_raw.empty() ? "" : url_absolute(base, poster_raw);
+        d.poster = poster_raw.empty() ? "" : fix_poster_url(url_absolute(base, poster_raw));
     }
 
     d.year = find_year(page.html);
@@ -823,7 +834,7 @@ Details filmo_details(HttpClient &http, const std::string &url)
         d.description = meta_content(root, "name", "description");
 
     std::string poster_raw = meta_content(root, "property", "og:image");
-    d.poster = poster_raw.empty() ? "" : url_absolute(base, poster_raw);
+    d.poster = poster_raw.empty() ? "" : fix_poster_url(url_absolute(base, poster_raw));
 
     bool found = false;
     std::string date = filmo_field(http, root, "Erscheinungsdatum", found);

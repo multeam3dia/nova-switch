@@ -52,15 +52,15 @@ bool base64_decode(const std::string &in, std::string &out)
     out.clear();
     int buf[4];
     int count = 0;
-    bool padding = false;
+    int pad = 0;
     for (unsigned char c : in) {
         if (c == '\r' || c == '\n' || c == ' ' || c == '\t')
             continue;
         if (c == '=') {
-            padding = true;
             buf[count++] = 0;
+            ++pad;
         } else {
-            if (padding)
+            if (pad > 0)
                 return false;
             int v = b64_value(c);
             if (v < 0)
@@ -69,9 +69,12 @@ bool base64_decode(const std::string &in, std::string &out)
         }
         if (count == 4) {
             out += static_cast<char>((buf[0] << 2) | (buf[1] >> 4));
-            out += static_cast<char>(((buf[1] & 15) << 4) | (buf[2] >> 2));
-            out += static_cast<char>(((buf[2] & 3) << 6) | buf[3]);
+            if (pad < 2)
+                out += static_cast<char>(((buf[1] & 15) << 4) | (buf[2] >> 2));
+            if (pad < 1)
+                out += static_cast<char>(((buf[2] & 3) << 6) | buf[3]);
             count = 0;
+            pad = 0;
         }
     }
     if (count == 2)
@@ -426,6 +429,9 @@ Stream extractors_resolve(HttpClient &http, const std::string &hoster,
     std::string name = to_lower(hoster);
     std::string url = embed_url;
     std::string html = http.text(url, referer);
+    if (html.find("frameBridge") != std::string::npos ||
+        html.find("episodeRedirectGate") != std::string::npos)
+        throw NovaError("SerienStream verlangt ein Captcha. Bitte eine andere Quelle nutzen.");
 
     for (int hops = 0; hops < 4; ++hops) {
         std::string next = js_redirect(html);

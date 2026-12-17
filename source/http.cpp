@@ -307,8 +307,12 @@ bool starts_with_ci(const std::string &s, const char *prefix)
 
 std::string header_get(const std::map<std::string, std::string> &headers, const char *name)
 {
-    auto it = headers.find(to_lower(std::string(name)));
-    return it == headers.end() ? std::string() : it->second;
+    std::string key = to_lower(std::string(name));
+    for (const auto &kv : headers) {
+        if (to_lower(kv.first) == key)
+            return kv.second;
+    }
+    return {};
 }
 
 // Dekodiert einen Chunked-Body. complete wird true, wenn der letzte Chunk da ist.
@@ -540,22 +544,25 @@ HttpClient::Response HttpClient::request(const std::string &method,
         std::map<std::string, std::string> resp_headers;
         std::vector<std::string> set_cookies;
         size_t pos = head.find("\r\n");
-        while (pos != std::string::npos) {
+        if (pos != std::string::npos) {
             pos += 2;
-            auto next = head.find("\r\n", pos);
-            if (next == std::string::npos)
-                break;
-            std::string line = head.substr(pos, next - pos);
-            auto colon = line.find(':');
-            if (colon != std::string::npos) {
-                std::string name = to_lower(trim_str(line.substr(0, colon)));
-                std::string value = trim_str(line.substr(colon + 1));
-                if (name == "set-cookie")
-                    set_cookies.push_back(value);
-                else if (resp_headers.find(name) == resp_headers.end())
-                    resp_headers[name] = value;
+            while (pos < head.size()) {
+                auto next = head.find("\r\n", pos);
+                std::string line = next == std::string::npos ? head.substr(pos)
+                                                             : head.substr(pos, next - pos);
+                auto colon = line.find(':');
+                if (colon != std::string::npos) {
+                    std::string name = to_lower(trim_str(line.substr(0, colon)));
+                    std::string value = trim_str(line.substr(colon + 1));
+                    if (name == "set-cookie")
+                        set_cookies.push_back(value);
+                    else if (resp_headers.find(name) == resp_headers.end())
+                        resp_headers[name] = value;
+                }
+                if (next == std::string::npos)
+                    break;
+                pos = next + 2;
             }
-            pos = next;
         }
         store_cookies(parsed.host, set_cookies);
 
