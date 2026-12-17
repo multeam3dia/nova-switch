@@ -37,8 +37,10 @@ jobs:
             deko3d-8939ff80f94d061dbc7d107e08b8e3be53e2938b-1-any.pkg.tar.zst; do
             curl -fsSL "$base/$pkg" -o "/tmp/pkgs/$pkg"
             if command -v bsdtar >/dev/null 2>&1; then
+              # bsdtar meldet Exit-Code 1 wegen macOS-Zusatzattributen, entpackt aber alles.
               bsdtar -xf "/tmp/pkgs/$pkg" -C / \
-                --exclude '._*' --exclude '.PKGINFO' --exclude '.MTREE' --exclude '.BUILDINFO'
+                --exclude '._*' --exclude '*/._*' \
+                --exclude '.PKGINFO' --exclude '.MTREE' --exclude '.BUILDINFO' || true
             else
               tar --zstd -xf "/tmp/pkgs/$pkg" -C / \
                 --exclude='._*' --exclude='*/._*' \
@@ -47,7 +49,15 @@ jobs:
           done
           find /opt/devkitpro -name '._*' -delete 2>/dev/null || true
 
-          command -v uam >/dev/null
+          for f in \
+            /opt/devkitpro/portlibs/switch/lib/libavformat.a \
+            /opt/devkitpro/portlibs/switch/lib/libmpv.a \
+            /opt/devkitpro/portlibs/switch/include/mpv/render_dk3d.h \
+            /opt/devkitpro/portlibs/switch/lib/libuam.a \
+            /opt/devkitpro/libnx/lib/libdeko3d.a; do
+            test -f "$f" || { echo "Fehlt: $f"; exit 1; }
+          done
+          command -v uam >/dev/null || { echo "uam fehlt"; exit 1; }
 
       - name: Bauen
         run: make -j"$(nproc)"
