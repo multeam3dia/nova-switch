@@ -19,9 +19,9 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 TARGET		:=	Nova
 BUILD		:=	build
-SOURCES		:=	source source/backends third_party/imgui
+SOURCES		:=	source source/backends third_party/imgui third_party/gumbo-parser
 DATA		:=	data
-INCLUDES	:=	source source/backends third_party/imgui
+INCLUDES	:=	source source/backends third_party/imgui third_party/gumbo-parser
 ROMFS		:=	romfs
 SHADER_DIR	:=	shaders
 

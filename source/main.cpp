@@ -1,12 +1,11 @@
 #include <switch.h>
 
-#include <cmath>
+#include <chrono>
 #include <cstdio>
-#include <cstring>
-#include <string>
 
 #include <imgui.h>
 
+#include "app.h"
 #include "imgui_nx.h"
 #include "player.h"
 #include "render.h"
@@ -19,227 +18,24 @@ extern "C" u32 __nx_applet_exit_mode, __nx_nv_service_type, __nx_nv_transfermem_
 
 namespace {
 
-constexpr const char *kTestStream =
-    "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
-constexpr const char *kCustomStreamFile = "sdmc:/switch/nova/stream.txt";
-
-struct CustomStream {
-    bool ok = false;
-    std::string url;
-    std::string referer;
-};
-
-enum class Screen { Home, Player };
-
-struct AppState {
-    Screen screen = Screen::Home;
-    CustomStream custom;
-    int home_selected = 0;
-    std::string title;
-    std::string url;
-    std::string referer;
-};
-
-CustomStream read_custom_stream()
-{
-    CustomStream out;
-    FILE *fp = std::fopen(kCustomStreamFile, "r");
-    if (!fp)
-        return out;
-
-    char line[2048];
-    while (std::fgets(line, sizeof(line), fp)) {
-        size_t len = std::strlen(line);
-        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' ||
-                           line[len - 1] == ' ' || line[len - 1] == '\t'))
-            line[--len] = '\0';
-        if (len == 0)
-            continue;
-        if (out.url.empty())
-            out.url = line;
-        else {
-            out.referer = line;
-            break;
-        }
-    }
-    std::fclose(fp);
-    out.ok = !out.url.empty();
-    return out;
-}
-
 void setup_style()
 {
     ImGuiStyle &style = ImGui::GetStyle();
     style.WindowRounding = 0.0f;
-    style.ChildRounding = 12.0f;
-    style.FrameRounding = 12.0f;
-    style.WindowPadding = ImVec2(72.0f, 64.0f);
-    style.FramePadding = ImVec2(24.0f, 18.0f);
-    style.ItemSpacing = ImVec2(16.0f, 16.0f);
+    style.ChildRounding = 0.0f;
+    style.FrameRounding = 10.0f;
+    style.WindowPadding = ImVec2(32.0f, 22.0f);
+    style.ItemSpacing = ImVec2(10.0f, 10.0f);
+    style.FramePadding = ImVec2(14.0f, 8.0f);
 
     ImVec4 *c = style.Colors;
-    c[ImGuiCol_WindowBg] = ImVec4(0.05f, 0.07f, 0.11f, 1.0f);
-    c[ImGuiCol_Text] = ImVec4(0.95f, 0.96f, 0.98f, 1.0f);
+    c[ImGuiCol_WindowBg] = ImVec4(0.055f, 0.075f, 0.115f, 1.0f);
+    c[ImGuiCol_Text] = ImVec4(0.93f, 0.95f, 0.97f, 1.0f);
     c[ImGuiCol_TextDisabled] = ImVec4(0.55f, 0.59f, 0.66f, 1.0f);
-    c[ImGuiCol_Header] = ImVec4(0.11f, 0.48f, 0.80f, 1.0f);
-    c[ImGuiCol_HeaderHovered] = ImVec4(0.15f, 0.56f, 0.92f, 1.0f);
-    c[ImGuiCol_HeaderActive] = ImVec4(0.09f, 0.40f, 0.68f, 1.0f);
+    c[ImGuiCol_Header] = ImVec4(0.18f, 0.43f, 0.75f, 1.0f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.24f, 0.52f, 0.85f, 1.0f);
+    c[ImGuiCol_HeaderActive] = ImVec4(0.15f, 0.36f, 0.65f, 1.0f);
     c[ImGuiCol_FrameBg] = ImVec4(1.0f, 1.0f, 1.0f, 0.12f);
-    c[ImGuiCol_PlotHistogram] = ImVec4(0.20f, 0.68f, 1.0f, 1.0f);
-}
-
-std::string format_time(double seconds)
-{
-    if (seconds < 0.0 || !std::isfinite(seconds))
-        return "--:--";
-    int total = static_cast<int>(seconds);
-    int h = total / 3600;
-    int m = (total % 3600) / 60;
-    int s = total % 60;
-    char buf[32];
-    if (h > 0)
-        std::snprintf(buf, sizeof(buf), "%d:%02d:%02d", h, m, s);
-    else
-        std::snprintf(buf, sizeof(buf), "%02d:%02d", m, s);
-    return buf;
-}
-
-enum class HomeAction { None, Test, Custom, Exit };
-
-void start_playback(AppState &app, NovaPlayer &player, const std::string &title,
-                    const std::string &url, const std::string &referer)
-{
-    app.title = title;
-    app.url = url;
-    app.referer = referer;
-    app.screen = Screen::Player;
-    player.load(url, referer);
-}
-
-HomeAction draw_home(AppState &app, NovaPlayer &player, bool activate_selected)
-{
-    ImGuiIO &io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-    ImGui::SetNextWindowSize(io.DisplaySize);
-    ImGui::Begin("##home", nullptr,
-                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                 ImGuiWindowFlags_NoSavedSettings);
-
-    ImGui::SetWindowFontScale(2.6f);
-    ImGui::TextUnformatted("NOVA");
-    ImGui::SetWindowFontScale(1.0f);
-    ImGui::TextUnformatted("Filme, Serien und Anime auf der Nintendo Switch");
-    ImGui::TextDisabled("Homebrew-Port " NOVA_VERSION);
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-    ImGui::Spacing();
-
-    const ImVec2 row_size(620.0f, 68.0f);
-    HomeAction action = HomeAction::None;
-    int index = 0;
-
-    auto row = [&](const char *label, HomeAction value) {
-        bool selected = (app.home_selected == index);
-        if (ImGui::Selectable(label, selected, 0, row_size))
-            action = value;
-        if (activate_selected && selected)
-            action = value;
-        ImGui::Spacing();
-        index++;
-    };
-
-    row("Player-Test starten", HomeAction::Test);
-    if (app.custom.ok)
-        row("Eigene URL abspielen", HomeAction::Custom);
-    row("Beenden", HomeAction::Exit);
-
-    if (app.custom.ok)
-        ImGui::TextDisabled("Eigene URL: %s", app.custom.url.c_str());
-    else
-        ImGui::TextDisabled("Eigene URL: /switch/nova/stream.txt anlegen");
-
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
-    if (!player.ok()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.42f, 1.0f),
-                           "mpv konnte nicht gestartet werden.");
-    } else {
-        ImGui::TextDisabled("mpv %s  |  FFmpeg %s",
-                            player.mpv_version().c_str(),
-                            player.ffmpeg_version().c_str());
-    }
-    ImGui::TextDisabled("A: Auswaehlen  |  D-Pad: Navigieren  |  +: Beenden");
-
-    ImGui::End();
-
-    switch (action) {
-    case HomeAction::Test:
-        start_playback(app, player, "Teststream", kTestStream, "");
-        break;
-    case HomeAction::Custom:
-        start_playback(app, player, "Eigene URL", app.custom.url, app.custom.referer);
-        break;
-    case HomeAction::Exit:
-        break;
-    case HomeAction::None:
-        break;
-    }
-    return action;
-}
-
-void draw_player_overlay(const AppState &app, const NovaPlayer &player)
-{
-    ImGuiIO &io = ImGui::GetIO();
-    const ImVec2 size = io.DisplaySize;
-
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-    ImGui::SetNextWindowSize(size);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-    ImGui::Begin("##player_overlay", nullptr,
-                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
-
-    ImGui::SetCursorPos(ImVec2(32.0f, 24.0f));
-    ImGui::Text("%s", app.title.c_str());
-
-    std::string status;
-    ImVec4 color(0.95f, 0.96f, 0.98f, 1.0f);
-    switch (player.state()) {
-    case NovaPlayer::State::Idle:
-        status = "Bereit";
-        break;
-    case NovaPlayer::State::Loading:
-        status = "Lade Stream ...";
-        break;
-    case NovaPlayer::State::Playing:
-        status = player.paused() ? "Pausiert" : "Wiedergabe";
-        break;
-    case NovaPlayer::State::Ended:
-        status = "Stream beendet. B: Zurueck";
-        break;
-    case NovaPlayer::State::Error:
-        status = "Fehler: " + player.error();
-        color = ImVec4(1.0f, 0.42f, 0.42f, 1.0f);
-        break;
-    }
-    ImGui::SetCursorPos(ImVec2(32.0f, 60.0f));
-    ImGui::TextColored(color, "%s", status.c_str());
-
-    ImGui::SetCursorPos(ImVec2(32.0f, size.y - 110.0f));
-    double pos = player.time_pos();
-    double dur = player.duration();
-    if (dur > 0.5) {
-        ImGui::Text("%s / %s", format_time(pos).c_str(), format_time(dur).c_str());
-        ImGui::ProgressBar(static_cast<float>(pos / dur),
-                           ImVec2(size.x - 64.0f, 10.0f), "");
-    }
-    ImGui::TextDisabled("A: Pause  |  Links/Rechts: 10 s  |  B: Zurueck  |  +: Beenden");
-
-    ImGui::End();
-    ImGui::PopStyleColor();
 }
 
 } // namespace
@@ -283,59 +79,69 @@ int main(int argc, char **argv)
     if (player->ok())
         renderer->create_mpv_render_context(player->get_handle());
 
-    AppState app;
-    app.custom = read_custom_stream();
-
     bool running = true;
-    while (running && appletMainLoop()) {
-        padUpdate(&pad);
-        u64 down = padGetButtonsDown(&pad);
+    {
+        NovaApp app(*renderer, *player);
 
-        if (down & HidNpadButton_Plus)
-            running = false;
+        auto prev_time = std::chrono::steady_clock::now();
+        float rep_up = 0.0f, rep_down = 0.0f, rep_left = 0.0f, rep_right = 0.0f;
 
-        player->update();
+        while (running && appletMainLoop()) {
+            auto now = std::chrono::steady_clock::now();
+            float dt = std::chrono::duration<float>(now - prev_time).count();
+            prev_time = now;
+            if (dt < 0.0f)
+                dt = 0.0f;
+            if (dt > 0.25f)
+                dt = 0.25f;
 
-        bool activate_selected = false;
-        if (app.screen == Screen::Home) {
-            int count = app.custom.ok ? 3 : 2;
-            if (down & (HidNpadButton_Down | HidNpadButton_StickLDown))
-                app.home_selected = (app.home_selected + 1) % count;
-            if (down & (HidNpadButton_Up | HidNpadButton_StickLUp))
-                app.home_selected = (app.home_selected + count - 1) % count;
-            activate_selected = (down & HidNpadButton_A) != 0;
-        } else {
-            if (down & HidNpadButton_B) {
-                player->stop();
-                app.screen = Screen::Home;
-                app.home_selected = 0;
-            }
-            if (down & HidNpadButton_A)
-                player->toggle_pause();
-            if (down & HidNpadButton_Left)
-                player->seek_relative(-10.0);
-            if (down & HidNpadButton_Right)
-                player->seek_relative(10.0);
-        }
+            padUpdate(&pad);
+            u64 down = padGetButtonsDown(&pad);
+            u64 held = padGetButtons(&pad);
 
-        imgui::nx::newFrame();
-        ImGui::NewFrame();
-
-        if (app.screen == Screen::Home) {
-            HomeAction action = draw_home(app, *player, activate_selected);
-            if (action == HomeAction::Exit)
+            if (down & HidNpadButton_Plus)
                 running = false;
-        } else {
-            draw_player_overlay(app, *player);
-        }
 
-        renderer->GetFBImage();
-        renderer->begin_frame();
-        if (app.screen == Screen::Player)
-            renderer->UpdateVO();
-        ImGui::Render();
-        renderer->end_frame();
-        ImGui::EndFrame();
+            auto direction = [&](u64 mask, float &timer) -> bool {
+                if (down & mask) {
+                    timer = 0.0f;
+                    return true;
+                }
+                if (held & mask) {
+                    timer += dt;
+                    if (timer >= 0.38f) {
+                        timer -= 0.10f;
+                        return true;
+                    }
+                    return false;
+                }
+                timer = 0.0f;
+                return false;
+            };
+
+            NovaApp::Input in;
+            in.up = direction(HidNpadButton_Up | HidNpadButton_StickLUp, rep_up);
+            in.down = direction(HidNpadButton_Down | HidNpadButton_StickLDown, rep_down);
+            in.left = direction(HidNpadButton_Left | HidNpadButton_StickLLeft, rep_left);
+            in.right = direction(HidNpadButton_Right | HidNpadButton_StickLRight, rep_right);
+            in.accept = (down & HidNpadButton_A) != 0;
+            in.back = (down & HidNpadButton_B) != 0;
+
+            app.tick();
+
+            imgui::nx::newFrame();
+            ImGui::NewFrame();
+            app.draw(in);
+
+            renderer->GetFBImage();
+            renderer->begin_frame();
+            if (app.on_player_screen())
+                renderer->UpdateVO();
+            ImGui::Render();
+            renderer->end_frame();
+            ImGui::EndFrame();
+        }
+        app.shutdown();
     }
 
     renderer->destroy_mpv_render_context();

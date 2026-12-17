@@ -27,34 +27,47 @@ Die fertige Datei `Nova.nro` liegt danach beim Lauf unter "Artifacts" als
 
 Alternativ per WLAN/USB mit `nxlink -s Nova.nro` vom Laptop.
 
-## Stand
+## Funktionen
 
-Der Port zeigt den Nova-Startbildschirm und hat eine Player-Grundlage auf
-Basis von NXMP. Ein Teststream (HLS) und eine eigene URL lassen sich abspielen.
+Der Port bringt die echte Nova-Oberfläche mit:
 
-- **A**: auswählen / im Player: Pause
-- **D-Pad**: navigieren / im Player links-rechts: 10 Sekunden springen
-- **B**: im Player: zurück zum Startbildschirm
+- **Katalog**: Filme, Serien und Anime. Bereiche "Beliebt" (mit den
+  Gruppen der Seite und "Mehr laden"), "A–Z" (Buchstabenleiste, bei Filmen
+  aus dem Titelkatalog geschnitten), "Genre" und "Suche".
+- **Suche**: texteinabe über die Switch-Bildschirmtastatur, Treffer nach
+  Relevanz sortiert (wie in der Android-App).
+- **Details**: Poster, Titel, Jahr, Altersfreigabe bzw. Laufzeit, Genres,
+  Beschreibung, Staffel-Auswahl in der Nova-Reihenfolge und Episodenliste.
+- **Hoster**: Hoster einer Episode oder eines Films, gruppiert nach Sprache.
+- **Wiedergabe**: HLS- und MP4-Streams über mpv (Hardware-Dekodierung) mit
+  Pause, 10-Sekunden-Sprüngen und Fortschrittsanzeige.
+- **Fehler**: kurze deutsche Meldungen, "Nochmal versuchen" mit `A`.
+
+### Steuerung
+
+- **A**: auswählen / öffnen / im Player: Pause / im Fehlerfall: nochmal
+- **D-Pad / Stick**: navigieren / im Player links-rechts: 10 Sekunden springen
+- **B**: zurück (im Player: zurück zur Hoster-Liste)
 - **+**: App beenden
 
-### Eigene URL testen
+Noch nicht eingebaut: Bibliothek/Favoriten, Weiterschauen und Einstellungen.
+Die App speichert derzeit nichts auf der SD-Karte.
 
-Lege auf der SD-Karte die Datei `/switch/nova/stream.txt` an:
+## Technik
 
-- Zeile 1: die Stream-URL (HLS `.m3u8` oder MP4)
-- Zeile 2 (optional): der Referer
-
-Danach erscheint auf dem Startbildschirm "Eigene URL abspielen".
-
-## Player
-
-Der Player nutzt NXMP als Grundlage: https://github.com/proconsule/nxmp
-
-NXMP ist ein Videoplayer für die Switch auf Basis von mpv mit
-deko3d-Rendering und Hardware-Dekodierung (FFmpeg mit nvtegra). Der Renderer
-und der ImGui-deko3d-Backend-Code stammen aus NXMP bzw. von mtheall (`ftpd`).
-Die mpv- und FFmpeg-Pakete kommen aus den Release-Paketen von wiliwili
-(xfangfang, basierend auf Arbeiten von averne).
+- Netzwerk: eigener HTTP/HTTPS-Client mit mbedTLS (devkitPro-curl hat kein
+  TLS). Das CA-Bundle liegt in `romfs/cacert.pem`. Falls die
+  Zertifikatsprüfung scheitert (z. B. falsche Uhrzeit), wird die Verbindung
+  wie beim Player ohne Prüfung aufgebaut.
+- HTML: Gumbo-Parser (`third_party/gumbo-parser`) mit eigenen DOM-Helfern;
+  die Quellen (Aniworld, Serienstream, Filmo), Karten-/Staffel-Logik und die
+  Extraktoren (VOE, Filemoon & Co.) sind aus der Android-App nach C++ portiert.
+- Poster: werden im Hintergrund geladen, im Main-Thread dekodiert (stb_image)
+  und als deko3d-Texturen gehalten.
+- Player: NXMP als Grundlage: https://github.com/proconsule/nxmp
+  Renderer und ImGui-deko3d-Backend stammen aus NXMP bzw. von mtheall
+  (`ftpd`). Die mpv- und FFmpeg-Pakete kommen aus den Release-Paketen von
+  wiliwili (xfangfang, basierend auf Arbeiten von averne).
 
 ## Lizenz
 
@@ -65,11 +78,6 @@ Player-Codes aus NXMP (GPL-3.0) stammen.
 - mpv / FFmpeg: GPL bzw. LGPL, siehe Pakete
 - Dear ImGui: MIT (`third_party/imgui/LICENSE.txt`)
 - imgui_nx / imgui_deko3d: MIT, Michael Theall
-
-## Nächste Schritte
-
-1. Netzwerk und HTML-Auswertung der Quellen aus der Android-App nach C/C++
-   portieren (libcurl).
-2. Katalog, Suche und Detailansicht bauen.
-3. Stream-Auflösung (Extractors) mit dem Player verbinden.
-4. Bibliothek und Einstellungen auf der SD-Karte speichern.
+- Gumbo: Apache-2.0 (`third_party/gumbo-parser/COPYING`)
+- stb_image: MIT / Public Domain (`source/stb_image.h`)
+- CA-Bundle: Mozilla Public License 2.0 (`romfs/cacert.pem`)

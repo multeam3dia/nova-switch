@@ -170,8 +170,11 @@ Texture NovaRenderer::create_texture(int width, int height,
     s_imageDescriptors[desc_slot].initialize(out_view);
     auto out_handle = dkMakeTextureHandle(desc_slot, desc_slot);
 
+    cmdbuf.clear();
+    cmdbuf.addMemory(s_cmdMemBlock, FB_NUM * CMDBUF_SIZE, CMDBUF_SIZE);
     cmdbuf.barrier(DkBarrier_None, DkInvalidateFlags_Descriptors);
     s_queue.submitCommands(cmdbuf.finishList());
+    s_queue.waitIdle();
 
     return Texture{out_image, std::move(out_memblock), out_handle,
                    (unsigned int)width, (unsigned int)height};
@@ -198,6 +201,8 @@ Texture NovaRenderer::load_texture(std::string_view path,
 
     memcpy(transfer.getCpuAddr(), image_data, width * height * 4);
 
+    s_cmdBuf.clear();
+    s_cmdBuf.addMemory(s_cmdMemBlock, FB_NUM * CMDBUF_SIZE, CMDBUF_SIZE);
     s_cmdBuf.copyBufferToImage(DkCopyBuf{transfer.getGpuAddr()}, dk::ImageView(texture.image),
                                DkImageRect{0, 0, 0, std::uint32_t(width), std::uint32_t(height), 1});
     s_queue.submitCommands(s_cmdBuf.finishList());
@@ -226,6 +231,8 @@ Texture NovaRenderer::load_texture_from_mem(unsigned char *image_data, int mywid
 
     memcpy(transfer.getCpuAddr(), image_data, mywidth * myheight * 4);
 
+    s_cmdBuf.clear();
+    s_cmdBuf.addMemory(s_cmdMemBlock, FB_NUM * CMDBUF_SIZE, CMDBUF_SIZE);
     s_cmdBuf.copyBufferToImage(DkCopyBuf{transfer.getGpuAddr()}, dk::ImageView(texture.image),
                                DkImageRect{0, 0, 0, std::uint32_t(mywidth),
                                            std::uint32_t(myheight), 1});
@@ -286,7 +293,7 @@ int NovaRenderer::initialize()
     rebuild_swapchain();
 
     s_cmdMemBlock = dk::MemBlockMaker{s_device,
-                                      align_up(CMDBUF_SIZE * FB_NUM, DK_MEMBLOCK_ALIGNMENT)}
+                                      align_up(CMDBUF_SIZE * (FB_NUM + 1), DK_MEMBLOCK_ALIGNMENT)}
         .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         .create();
 

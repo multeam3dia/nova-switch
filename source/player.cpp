@@ -55,6 +55,7 @@ NovaPlayer::NovaPlayer()
     set_option(handle, "reset-on-next-file", "pause");
     set_option(handle, "image-display-duration", "inf");
     set_option(handle, "user-agent", kNovaUserAgent);
+    set_option(handle, "tls-verify", "no");
 
     set_option(handle, "sub-border-size", "3");
     set_option(handle, "sub-shadow-offset", "1");
