@@ -20,6 +20,14 @@ jobs:
       - name: Player-Bibliotheken installieren (mpv, FFmpeg, deko3d, libuam)
         run: |
           set -eu
+          echo "Werkzeuge: bsdtar=$(command -v bsdtar || true) zstd=$(command -v zstd || true) python3=$(command -v python3 || true) pacman=$(command -v pacman || true)"
+
+          if ! command -v zstd >/dev/null 2>&1 && ! command -v bsdtar >/dev/null 2>&1; then
+            if command -v pacman >/dev/null 2>&1; then
+              pacman -Sy --noconfirm zstd || true
+            fi
+          fi
+
           base="https://github.com/xfangfang/wiliwili/releases/download/v0.1.0"
           mkdir -p /tmp/pkgs
           for pkg in \
@@ -28,10 +36,17 @@ jobs:
             libuam-f8c9eef01ffe06334d530393d636d69e2b52744b-1-any.pkg.tar.zst \
             deko3d-8939ff80f94d061dbc7d107e08b8e3be53e2938b-1-any.pkg.tar.zst; do
             curl -fsSL "$base/$pkg" -o "/tmp/pkgs/$pkg"
-            tar --zstd -xf "/tmp/pkgs/$pkg" -C / \
-              --exclude='._*' --exclude='*/._*' \
-              --exclude='.PKGINFO' --exclude='.MTREE' --exclude='.BUILDINFO'
+            if command -v bsdtar >/dev/null 2>&1; then
+              bsdtar -xf "/tmp/pkgs/$pkg" -C / \
+                --exclude '._*' --exclude '.PKGINFO' --exclude '.MTREE' --exclude '.BUILDINFO'
+            else
+              tar --zstd -xf "/tmp/pkgs/$pkg" -C / \
+                --exclude='._*' --exclude='*/._*' \
+                --exclude='.PKGINFO' --exclude='.MTREE' --exclude='.BUILDINFO'
+            fi
           done
+          find /opt/devkitpro -name '._*' -delete 2>/dev/null || true
+
           command -v uam >/dev/null
 
       - name: Bauen
