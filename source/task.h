@@ -12,9 +12,9 @@
 // Fuehrt eine Funktion in einem Hintergrund-Thread aus und liefert das
 // Ergebnis spaeter im Main-Thread ab.
 template <typename T>
-class AsyncValue {
+class AsyncResult {
 public:
-    AsyncValue() : state(std::make_shared<State>()) {}
+    AsyncResult() : state(std::make_shared<State>()) {}
 
     void start(std::function<T()> fn)
     {

@@ -99,26 +99,26 @@ private:
     bool focus_changed = true;
 
     // Beliebt
-    AsyncValue<std::vector<PopularRow>> rows_task;
+    AsyncResult<std::vector<PopularRow>> rows_task;
     bool rows_loading = false;
     std::string rows_error;
     std::vector<PopularRow> rows;
     int row_selected = 0;
     int popular_page = 1;
     bool popular_has_more = false;
-    AsyncValue<std::vector<Card>> popular_more_task;
+    AsyncResult<std::vector<Card>> popular_more_task;
     bool popular_more_loading = false;
     std::string popular_more_error;
 
     // A-Z und Genre
     std::string letter = "A";
-    AsyncValue<std::vector<Genre>> genres_task;
+    AsyncResult<std::vector<Genre>> genres_task;
     bool genres_loading = false;
     std::string genres_error;
     std::vector<Genre> genres;
     std::string genre_selected;
 
-    AsyncValue<std::vector<Card>> list_task;
+    AsyncResult<std::vector<Card>> list_task;
     bool list_loading = false;
     std::string list_error;
     std::string list_retry_context;
@@ -134,7 +134,7 @@ private:
 
     // Suche
     std::string query;
-    AsyncValue<std::vector<Card>> search_task;
+    AsyncResult<std::vector<Card>> search_task;
     bool search_loading = false;
     std::string search_error;
     std::vector<Card> search_cards;
@@ -143,7 +143,7 @@ private:
     Kind detail_kind = Kind::Anime;
     std::string detail_url;
     Details details;
-    AsyncValue<Details> details_task;
+    AsyncResult<Details> details_task;
     bool details_loading = false;
     std::string details_error;
     int season_selected = 0;
@@ -151,7 +151,7 @@ private:
     int ep_focus = 0;
     int detail_zone = 0;
     bool episodes_reset_scroll = false;
-    AsyncValue<std::vector<Episode>> episodes_task;
+    AsyncResult<std::vector<Episode>> episodes_task;
     bool episodes_loading = false;
     std::string episodes_error;
     std::vector<Episode> episodes;
@@ -160,12 +160,12 @@ private:
     Kind hosters_kind = Kind::Anime;
     std::string hosters_page_url;
     std::string hosters_title;
-    AsyncValue<std::vector<Hoster>> hosters_task;
+    AsyncResult<std::vector<Hoster>> hosters_task;
     bool hosters_loading = false;
     std::string hosters_error;
     std::vector<Hoster> hosters;
     int hoster_focus = 0;
-    AsyncValue<Stream> resolve_task;
+    AsyncResult<Stream> resolve_task;
     bool resolve_loading = false;
     std::string resolve_error;
     int resolving_index = -1;
