@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "player.h"
 #include "render.h"
 #include "task.h"
+#include "update.h"
 
 class NovaApp {
 public:
@@ -22,9 +24,10 @@ public:
         bool right = false;
         bool accept = false;
         bool back = false;
+        bool minus = false;
     };
 
-    NovaApp(NovaRenderer &renderer, NovaPlayer &player);
+    NovaApp(NovaRenderer &renderer, NovaPlayer &player, const std::string &argv0 = "");
     ~NovaApp();
 
     void tick();
@@ -33,7 +36,7 @@ public:
     void shutdown();
 
 private:
-    enum class Screen { Home, Detail, Hosters, Player };
+    enum class Screen { Home, Detail, Hosters, Player, Update };
     enum class Section { Popular = 0, Alphabet = 1, Genre = 2, Search = 3 };
 
     // Startseite
@@ -69,6 +72,13 @@ private:
 
     // Player
     void draw_player(const Input &in, float s, float base);
+
+    // Update
+    void start_update_check();
+    void process_update_tasks();
+    void open_update();
+    void start_update_download();
+    void draw_update(const Input &in, float s, float base);
 
     // Zeichnen
     void draw_poster(const std::string &url, ImVec2 pos, ImVec2 size, float s);
@@ -172,4 +182,23 @@ private:
 
     // Player
     std::string player_title;
+
+    // Update
+    struct UpdateProgress {
+        std::atomic<long long> done{0};
+        std::atomic<long long> total{0};
+    };
+    NovaTask<UpdateRelease> update_check_task;
+    bool update_checking = false;
+    bool update_available = false;
+    bool update_shown_once = false;
+    UpdateRelease update_release;
+    NovaTask<long long> update_download_task;
+    bool update_downloading = false;
+    bool update_installed = false;
+    std::string update_error;
+    int update_focus = 0;
+    Screen update_return_screen = Screen::Home;
+    std::string update_target;
+    std::shared_ptr<UpdateProgress> update_progress;
 };

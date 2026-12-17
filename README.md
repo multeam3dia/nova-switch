@@ -42,6 +42,10 @@ Der Port bringt die echte Nova-Oberfläche mit:
 - **Wiedergabe**: HLS- und MP4-Streams über mpv (Hardware-Dekodierung) mit
   Pause, 10-Sekunden-Sprüngen und Fortschrittsanzeige.
 - **Fehler**: kurze deutsche Meldungen, "Nochmal versuchen" mit `A`.
+- **Update**: prüft beim Start GitHub auf ein neues Release. Gibt es eine neue
+  Version, zeigt Nova die Änderungen und lädt `Nova.nro` mit Fortschrittsanzeige
+  nach `/switch/Nova.nro` (bzw. an den Pfad der laufenden NRO). Danach Nova mit
+  `+` beenden und neu starten. Mit `-` öffnest du den Update-Bildschirm erneut.
 
 Hinweis: Aniworld und Filmo spielen Streams direkt ab. Serienstream verlangt
 seit einer Umstellung auf der Webseite ein Captcha (Turnstile/ALTCHA), bevor
@@ -53,6 +57,7 @@ Wiedergabe meldet "SerienStream verlangt ein Captcha".
 - **A**: auswählen / öffnen / im Player: Pause / im Fehlerfall: nochmal
 - **D-Pad / Stick**: navigieren / im Player links-rechts: 10 Sekunden springen
 - **B**: zurück (im Player: zurück zur Hoster-Liste)
+- **-**: Update-Bildschirm öffnen (wenn ein Update verfügbar ist)
 - **+**: App beenden
 
 Noch nicht eingebaut: Bibliothek/Favoriten, Weiterschauen und Einstellungen.

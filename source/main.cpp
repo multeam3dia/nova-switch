@@ -81,7 +81,7 @@ int main(int argc, char **argv)
 
     bool running = true;
     {
-        NovaApp app(*renderer, *player);
+        NovaApp app(*renderer, *player, argc > 0 && argv ? argv[0] : "");
 
         auto prev_time = std::chrono::steady_clock::now();
         float rep_up = 0.0f, rep_down = 0.0f, rep_left = 0.0f, rep_right = 0.0f;
@@ -126,6 +126,7 @@ int main(int argc, char **argv)
             in.right = direction(HidNpadButton_Right | HidNpadButton_StickLRight, rep_right);
             in.accept = (down & HidNpadButton_A) != 0;
             in.back = (down & HidNpadButton_B) != 0;
+            in.minus = (down & HidNpadButton_Minus) != 0;
 
             app.tick();
 

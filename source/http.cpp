@@ -1,6 +1,8 @@
 #include "http.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -469,7 +471,9 @@ HttpClient::Response HttpClient::request(const std::string &method,
                                          const std::string &url,
                                          const std::string &body,
                                          const std::map<std::string, std::string> &headers,
-                                         bool follow_redirects)
+                                         bool follow_redirects,
+                                         const std::function<void(const char *, size_t)> &sink,
+                                         const std::function<void(long long, long long)> &progress)
 {
     std::lock_guard<std::mutex> request_lock(request_mutex);
     std::string cur_url = url;
@@ -576,7 +580,36 @@ HttpClient::Response HttpClient::request(const std::string &method,
         }
 
         std::string decoded;
-        if (chunked || content_length >= 0) {
+        long long downloaded = 0;
+        const bool stream_to_sink = sink && status >= 200 && status < 300 && !chunked &&
+                                    content_length >= 0;
+        if (stream_to_sink) {
+            if (content_length > 128ll * 1024ll * 1024ll)
+                throw NovaError("Die Datei ist zu gross.");
+            size_t written = 0;
+            size_t initial = std::min(body_raw.size(), static_cast<size_t>(content_length));
+            if (initial > 0) {
+                sink(body_raw.data(), initial);
+                written = initial;
+            }
+            if (progress)
+                progress(static_cast<long long>(written), content_length);
+            while (written < static_cast<size_t>(content_length)) {
+                size_t got = 0;
+                if (!conn.read_some(buf, sizeof(buf), got) || got == 0)
+                    break;
+                size_t take = std::min(got, static_cast<size_t>(content_length) - written);
+                if (take > 0) {
+                    sink(buf, take);
+                    written += take;
+                }
+                if (progress)
+                    progress(static_cast<long long>(written), content_length);
+            }
+            if (written < static_cast<size_t>(content_length))
+                throw NovaError("Der Download wurde unterbrochen.");
+            downloaded = written;
+        } else if (chunked || content_length >= 0) {
             for (;;) {
                 if (chunked) {
                     bool complete = false;
@@ -607,6 +640,13 @@ HttpClient::Response HttpClient::request(const std::string &method,
             }
             decoded = body_raw;
         }
+        if (sink && status >= 200 && status < 300 && !stream_to_sink) {
+            if (!decoded.empty())
+                sink(decoded.data(), decoded.size());
+            downloaded = static_cast<long long>(decoded.size());
+            if (progress)
+                progress(downloaded, downloaded);
+        }
 
         std::string location = header_get(resp_headers, "Location");
         if (follow_redirects && !location.empty() &&
@@ -623,18 +663,59 @@ HttpClient::Response HttpClient::request(const std::string &method,
         if (status < 200 || status >= 300)
             throw HttpError(status, cur_url);
 
-        return Response{status, cur_url, decoded};
+        return Response{status, cur_url, decoded, downloaded};
     }
 
     throw NovaError("Zu viele Weiterleitungen.");
 }
 
-std::string HttpClient::text(const std::string &url, const std::string &referer)
+std::string HttpClient::text(const std::string &url, const std::string &referer,
+                             const std::string &accept)
 {
     std::map<std::string, std::string> headers;
     if (!referer.empty())
         headers["Referer"] = referer;
+    if (!accept.empty())
+        headers["Accept"] = accept;
     return request("GET", url, "", headers, true).body;
+}
+
+long long HttpClient::download_file(const std::string &url, const std::string &path,
+                                    const std::function<void(long long, long long)> &progress)
+{
+    FILE *f = std::fopen(path.c_str(), "wb");
+    if (!f)
+        throw NovaError("Die Update-Datei kann nicht gespeichert werden.");
+    bool failed = false;
+    std::string error_text;
+    long long written = 0;
+    try {
+        std::map<std::string, std::string> headers;
+        headers["Accept"] = "application/octet-stream";
+        Response r = request(
+            "GET", url, "", headers, true,
+            [f](const char *data, size_t len) {
+                if (len == 0)
+                    return;
+                if (std::fwrite(data, 1, len, f) != len)
+                    throw NovaError("Die Update-Datei kann nicht gespeichert werden.");
+            },
+            progress);
+        written = r.downloaded;
+    } catch (const std::exception &e) {
+        failed = true;
+        error_text = e.what() ? e.what() : "";
+    } catch (...) {
+        failed = true;
+    }
+    if (std::fclose(f) != 0)
+        failed = true;
+    if (failed) {
+        std::remove(path.c_str());
+        throw NovaError(error_text.empty() ? std::string("Der Download hat nicht geklappt.")
+                                           : error_text);
+    }
+    return written;
 }
 
 std::pair<std::string, std::string> HttpClient::follow(const std::string &url,

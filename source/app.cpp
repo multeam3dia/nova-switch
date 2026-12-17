@@ -251,10 +251,13 @@ struct Flow {
 
 } // namespace
 
-NovaApp::NovaApp(NovaRenderer &renderer_, NovaPlayer &player_)
+NovaApp::NovaApp(NovaRenderer &renderer_, NovaPlayer &player_, const std::string &argv0)
     : renderer(renderer_), player(player_), http(std::make_shared<HttpClient>()), images(renderer_)
 {
+    update_target = update_target_path(argv0.c_str());
+    std::remove((update_target + ".new").c_str());
     load_rows();
+    start_update_check();
 }
 
 NovaApp::~NovaApp()
@@ -274,6 +277,77 @@ void NovaApp::tick()
 {
     player.update();
     images.update();
+}
+
+// ---------------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------------
+
+void NovaApp::start_update_check()
+{
+    update_checking = true;
+    update_check_task.reset();
+    update_check_task.start([]() {
+        auto h = std::make_shared<HttpClient>();
+        return update_check(*h);
+    });
+}
+
+void NovaApp::process_update_tasks()
+{
+    if (update_checking && update_check_task.done()) {
+        update_checking = false;
+        if (update_check_task.ok()) {
+            UpdateRelease rel = update_check_task.take();
+            if (version_is_newer(rel.tag, nova_current_version())) {
+                update_available = true;
+                update_release = std::move(rel);
+            }
+        }
+        // Fehler bei der automatischen Pruefung bleiben still.
+    }
+    if (update_downloading && update_download_task.done()) {
+        update_downloading = false;
+        if (update_download_task.ok()) {
+            update_download_task.take();
+            update_installed = true;
+            update_error.clear();
+        } else {
+            update_error = update_download_task.error();
+        }
+    }
+}
+
+void NovaApp::open_update()
+{
+    if (!update_available || screen == Screen::Player || screen == Screen::Update)
+        return;
+    update_shown_once = true;
+    update_return_screen = screen;
+    update_focus = 0;
+    screen = Screen::Update;
+    focus_changed = true;
+}
+
+void NovaApp::start_update_download()
+{
+    if (!update_available || update_downloading || update_installed)
+        return;
+    update_error.clear();
+    update_downloading = true;
+    update_progress = std::make_shared<UpdateProgress>();
+    auto prog = update_progress;
+    UpdateRelease rel = update_release;
+    std::string target = update_target;
+    update_download_task.reset();
+    update_download_task.start([rel, target, prog]() -> long long {
+        auto h = std::make_shared<HttpClient>();
+        return update_download_and_install(
+            *h, rel, target, [prog](long long done, long long total) {
+                prog->done.store(done);
+                prog->total.store(total);
+            });
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -1018,7 +1092,10 @@ void NovaApp::draw_home(const Input &in, float s, float base)
         }
     }
 
-    top_bar("NOVA", "A: Öffnen  ·  D-Pad: Navigieren  ·  +: Beenden", s, base);
+    std::string home_hint = "A: Öffnen  ·  D-Pad: Navigieren  ·  +: Beenden";
+    if (update_available)
+        home_hint = "A: Öffnen  ·  -: Update " + update_release.tag + "  ·  +: Beenden";
+    top_bar("NOVA", home_hint, s, base);
 
     ImGui::BeginChild("##home_content", ImVec2(0.0f, 0.0f), false);
     if (section == Section::Alphabet && list_context_loaded.empty())
@@ -1765,27 +1842,145 @@ void NovaApp::draw_player(const Input &in, float s, float base)
 }
 
 // ---------------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------------
+
+void NovaApp::draw_update(const Input &in, float s, float base)
+{
+    bool leaving = false;
+    if (!update_downloading) {
+        int button_count = update_installed ? 1 : 2;
+        if (in.up || in.down) {
+            focus_changed = true;
+            int dir = in.down ? 1 : -1;
+            update_focus = clamp_int(update_focus + dir, 0, button_count - 1);
+        }
+        update_focus = clamp_int(update_focus, 0, button_count - 1);
+        if (in.accept) {
+            if (update_installed || update_focus == 1) {
+                screen = update_return_screen;
+                focus_changed = false;
+                leaving = true;
+            } else {
+                start_update_download();
+            }
+        }
+    }
+    if (leaving)
+        return;
+
+    std::string hint = "A: Auswählen  ·  B: Später  ·  +: Beenden";
+    if (update_downloading)
+        hint = "Update wird geladen  ·  +: Beenden";
+    else if (update_installed)
+        hint = "A: Zurück  ·  +: Beenden";
+    top_bar("Update", hint, s, base);
+
+    ImGui::BeginChild("##update_content", ImVec2(0.0f, 0.0f), false);
+    if (update_installed) {
+        draw_paragraph("Update " + update_release.tag + " wurde gespeichert.", base * 1.15f,
+                       kTextColor, 1.35f, 2);
+        ImGui::Dummy(ImVec2(1.0f, 8.0f * s));
+        draw_paragraph("Bitte beende Nova mit + und starte die App neu.", base, kTextColor, 1.3f, 3);
+        ImGui::Dummy(ImVec2(1.0f, 8.0f * s));
+        draw_paragraph("Gespeichert nach: " + update_target, base * 0.85f, kMutedColor, 1.3f, 2);
+        ImGui::Dummy(ImVec2(1.0f, 14.0f * s));
+        if (centered_button("update_done", "Zurück", update_focus == 0, focus_changed, s, base)) {
+            screen = update_return_screen;
+            focus_changed = false;
+        }
+    } else if (update_downloading) {
+        draw_paragraph("Installiert: " + nova_current_version(), base * 0.95f, kMutedColor, 1.3f, 1);
+        draw_paragraph("Neue Version: " + update_release.tag, base * 1.1f, kTextColor, 1.3f, 2);
+        ImGui::Dummy(ImVec2(1.0f, 12.0f * s));
+        long long done = 0, total = 0;
+        if (update_progress) {
+            done = update_progress->done.load();
+            total = update_progress->total.load();
+        }
+        int percent = total > 0 ? (int)((done * 100) / total) : 0;
+        percent = clamp_int(percent, 0, 100);
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), "%d %%  ·  %.1f / %.1f MB", percent,
+                      (double)done / (1024.0 * 1024.0), (double)total / (1024.0 * 1024.0));
+        draw_paragraph(buf, base, kTextColor, 1.3f, 1);
+        ImGui::Dummy(ImVec2(1.0f, 6.0f * s));
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        float bar_w = std::min(ImGui::GetContentRegionAvail().x, 640.0f * s);
+        ImVec2 bar_min = pos;
+        ImVec2 bar_max(pos.x + bar_w, pos.y + 14.0f * s);
+        dl->AddRectFilled(bar_min, bar_max, IM_COL32(40, 50, 72, 255), 7.0f * s);
+        if (percent > 0)
+            dl->AddRectFilled(bar_min, ImVec2(bar_min.x + bar_w * (percent / 100.0f), bar_max.y),
+                              kAccentColor, 7.0f * s);
+        ImGui::Dummy(ImVec2(1.0f, 24.0f * s));
+        draw_paragraph("Bitte Nova nicht beenden. Die neue Datei wird als " + update_target +
+                           " gespeichert.",
+                       base * 0.88f, kMutedColor, 1.3f, 3);
+    } else {
+        draw_paragraph("Installiert: " + nova_current_version(), base * 0.95f, kMutedColor, 1.3f, 1);
+        draw_paragraph("Neue Version: " + update_release.name + "  (" + update_release.tag + ")",
+                       base * 1.15f, kTextColor, 1.35f, 2);
+        ImGui::Dummy(ImVec2(1.0f, 8.0f * s));
+        if (!update_release.notes.empty()) {
+            draw_section_label("Änderungen", base * 0.85f, s);
+            draw_paragraph(update_release.notes, base * 0.9f, IM_COL32(214, 222, 235, 255), 1.35f,
+                           10);
+            ImGui::Dummy(ImVec2(1.0f, 8.0f * s));
+        }
+        if (!update_error.empty()) {
+            draw_paragraph(update_error, base * 0.92f, kErrorColor, 1.3f, 4);
+            ImGui::Dummy(ImVec2(1.0f, 8.0f * s));
+        }
+        ImGui::Dummy(ImVec2(1.0f, 6.0f * s));
+        std::string primary = update_error.empty() ? "Jetzt aktualisieren" : "Nochmal versuchen";
+        if (centered_button("update_primary", primary, update_focus == 0, focus_changed, s, base)) {
+            update_focus = 0;
+            start_update_download();
+        } else if (centered_button("update_later", "Später", update_focus == 1, focus_changed, s,
+                                  base)) {
+            screen = update_return_screen;
+            focus_changed = false;
+        }
+    }
+    ImGui::EndChild();
+}
+
+// ---------------------------------------------------------------------------
 // Hauptzeichnen
 // ---------------------------------------------------------------------------
 
 void NovaApp::draw(const Input &in)
 {
+    process_update_tasks();
+    Input input = in;
+    bool auto_opened = false;
+    if (update_available && !update_shown_once && screen == Screen::Home) {
+        open_update();
+        auto_opened = true;
+    }
+    if (auto_opened)
+        input = Input{};
     ImGuiIO &io = ImGui::GetIO();
     float s = io.DisplaySize.x / 1280.0f;
     float base = ImGui::GetFontSize();
-    if (in.up || in.down || in.left || in.right)
+    if (input.up || input.down || input.left || input.right)
         focus_changed = true;
+    if (input.minus && update_available && screen != Screen::Player &&
+        screen != Screen::Update)
+        open_update();
 
     if (screen == Screen::Player) {
-        if (in.back) {
+        if (input.back) {
             player.stop();
             screen = Screen::Hosters;
         } else {
-            draw_player(in, s, base);
+            draw_player(input, s, base);
             focus_changed = false;
             return;
         }
-    } else if (in.back) {
+    } else if (input.back) {
         if (screen == Screen::Detail) {
             screen = Screen::Home;
             focus_changed = false;
@@ -1799,6 +1994,11 @@ void NovaApp::draw(const Input &in)
             focus_changed = false;
             return;
         }
+        if (screen == Screen::Update && !update_downloading) {
+            screen = update_return_screen;
+            focus_changed = false;
+            return;
+        }
     }
 
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -1808,13 +2008,16 @@ void NovaApp::draw(const Input &in)
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
     switch (screen) {
     case Screen::Home:
-        draw_home(in, s, base);
+        draw_home(input, s, base);
         break;
     case Screen::Detail:
-        draw_detail(in, s, base);
+        draw_detail(input, s, base);
         break;
     case Screen::Hosters:
-        draw_hosters(in, s, base);
+        draw_hosters(input, s, base);
+        break;
+    case Screen::Update:
+        draw_update(input, s, base);
         break;
     default:
         break;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -26,7 +27,8 @@ class HttpClient {
 public:
     HttpClient();
 
-    std::string text(const std::string &url, const std::string &referer = "");
+    std::string text(const std::string &url, const std::string &referer = "",
+                     const std::string &accept = "");
     std::string post_json(const std::string &url, const std::string &body,
                           const std::string &referer, const std::string &csrf);
     std::string post_form(const std::string &url,
@@ -37,18 +39,25 @@ public:
                                                const std::string &referer = "");
     std::vector<unsigned char> bytes(const std::string &url,
                                      const std::string &referer = "");
+    // Laedt eine Datei direkt in eine Datei auf der SD-Karte (ohne sie
+    // komplett im Speicher zu halten). Liefert die geschriebene Groesse.
+    long long download_file(const std::string &url, const std::string &path,
+                            const std::function<void(long long, long long)> &progress = {});
 
 private:
     struct Response {
         int status = 0;
         std::string final_url;
         std::string body;
+        long long downloaded = 0;
     };
 
     Response request(const std::string &method, const std::string &url,
                      const std::string &body,
                      const std::map<std::string, std::string> &headers,
-                     bool follow_redirects);
+                     bool follow_redirects,
+                     const std::function<void(const char *, size_t)> &sink = {},
+                     const std::function<void(long long, long long)> &progress = {});
 
     void store_cookies(const std::string &host, const std::vector<std::string> &set_cookies);
     std::string cookie_header(const std::string &host);
