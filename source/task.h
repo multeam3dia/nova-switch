@@ -12,9 +12,9 @@
 // Fuehrt eine Funktion in einem Hintergrund-Thread aus und liefert das
 // Ergebnis spaeter im Main-Thread ab.
 template <typename T>
-class AsyncResult {
+class NovaTask {
 public:
-    AsyncResult() : state(std::make_shared<State>()) {}
+    NovaTask() : state(std::make_shared<State>()) {}
 
     void start(std::function<T()> fn)
     {
