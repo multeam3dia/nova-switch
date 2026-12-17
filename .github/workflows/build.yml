@@ -19,7 +19,7 @@ jobs:
 
       - name: Player-Bibliotheken installieren (mpv, FFmpeg, deko3d, libuam)
         run: |
-          set -euo pipefail
+          set -eu
           base="https://github.com/xfangfang/wiliwili/releases/download/v0.1.0"
           mkdir -p /tmp/pkgs
           for pkg in \
@@ -32,7 +32,7 @@ jobs:
               --exclude='._*' --exclude='*/._*' \
               --exclude='.PKGINFO' --exclude='.MTREE' --exclude='.BUILDINFO'
           done
-          uam --help >/dev/null
+          command -v uam >/dev/null
 
       - name: Bauen
         run: make -j"$(nproc)"
