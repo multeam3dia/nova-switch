@@ -68,7 +68,7 @@ jobs:
             /opt/devkitpro/portlibs/switch/lib/libavformat.a \
             /opt/devkitpro/portlibs/switch/lib/libmpv.a \
             /opt/devkitpro/portlibs/switch/include/mpv/render_dk3d.h \
-            /opt/devkitpro/libnx/include/deko3d/deko3d.hpp \
+            /opt/devkitpro/libnx/include/deko3d.hpp \
             /opt/devkitpro/libnx/lib/libdeko3d.a; do
             test -f "$f" || { echo "Fehlt: $f"; exit 1; }
           done
