@@ -8,9 +8,10 @@ bleibt unverändert.
 
 Das `.nro` wird in GitHub Actions gebaut.
 Der Workflow `.github/workflows/build.yml` baut in einem devkitPro-Container
-(`devkitpro/devkita64`) mit devkitA64 und libnx. Dazu kommen die
-Player-Bibliotheken (mpv mit deko3d, FFmpeg mit Netzwerk und nvtegra, libuam,
-deko3d) aus den fertigen Paketen von wiliwili.
+(`devkitpro/devkita64`) mit devkitA64 und libnx. libnx wird im Workflow aus
+dem Quellcode gebaut (Version für Firmware 23). Dazu kommen die
+Player-Bibliotheken (mpv mit deko3d, FFmpeg mit Netzwerk und nvtegra, libuam)
+aus den fertigen Paketen von wiliwili; deko3d kommt aus dem devkitPro-Image.
 
 - Bei jedem Push auf `main` läuft der Build.
 - Bei einem Pull Request läuft der Build.

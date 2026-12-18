@@ -18,7 +18,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Player-Bibliotheken installieren (mpv, FFmpeg, deko3d, libuam)
+      - name: libnx (Firmware 23) bauen und installieren
+        run: |
+          set -eu
+          # Das letzte libnx-Release (4.12.0) kennt Firmware 23 noch nicht.
+          # Ohne diese Version startet die NRO auf Firmware 23 nicht.
+          sha=846b36ed45ee65afaafc683edc77cb115b58c689
+          curl -fsSL "https://github.com/switchbrew/libnx/archive/$sha.tar.gz" -o /tmp/libnx.tar.gz
+          mkdir -p /tmp/libnx-src
+          tar -xzf /tmp/libnx.tar.gz -C /tmp/libnx-src --strip-components=1
+          make -C /tmp/libnx-src/nx -j"$(nproc)"
+          make -C /tmp/libnx-src/nx install
+          test -f /opt/devkitpro/libnx/lib/libnx.a
+
+      - name: Player-Bibliotheken installieren (mpv, FFmpeg, libuam)
         run: |
           set -eu
           echo "Werkzeuge: bsdtar=$(command -v bsdtar || true) zstd=$(command -v zstd || true) python3=$(command -v python3 || true) pacman=$(command -v pacman || true)"
@@ -31,11 +44,12 @@ jobs:
 
           base="https://github.com/xfangfang/wiliwili/releases/download/v0.1.0"
           mkdir -p /tmp/pkgs
+          # deko3d kommt aus dem aktuellen devkitPro-Image und wird nicht
+          # durch das alte Paket ersetzt.
           for pkg in \
             switch-ffmpeg-7.1-1-any.pkg.tar.zst \
             switch-libmpv_deko3d-0.36.0-2-any.pkg.tar.zst \
-            libuam-f8c9eef01ffe06334d530393d636d69e2b52744b-1-any.pkg.tar.zst \
-            deko3d-8939ff80f94d061dbc7d107e08b8e3be53e2938b-1-any.pkg.tar.zst; do
+            libuam-f8c9eef01ffe06334d530393d636d69e2b52744b-1-any.pkg.tar.zst; do
             curl -fsSL "$base/$pkg" -o "/tmp/pkgs/$pkg"
             if command -v bsdtar >/dev/null 2>&1; then
               # bsdtar meldet Exit-Code 1 wegen macOS-Zusatzattributen, entpackt aber alles.
@@ -54,7 +68,7 @@ jobs:
             /opt/devkitpro/portlibs/switch/lib/libavformat.a \
             /opt/devkitpro/portlibs/switch/lib/libmpv.a \
             /opt/devkitpro/portlibs/switch/include/mpv/render_dk3d.h \
-            /opt/devkitpro/portlibs/switch/lib/libuam.a \
+            /opt/devkitpro/libnx/include/deko3d/deko3d.hpp \
             /opt/devkitpro/libnx/lib/libdeko3d.a; do
             test -f "$f" || { echo "Fehlt: $f"; exit 1; }
           done
